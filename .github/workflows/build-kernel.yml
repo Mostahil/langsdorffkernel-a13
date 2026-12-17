@@ -1,4 +1,4 @@
-name: A13 KSUN + NoMount
+name: A13 KSUN + SUSFS + NoMount
 
 on:
   workflow_dispatch:
@@ -7,10 +7,10 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      # no-oc-root: no overclock, no official KernelSU, no SUSFS
+      # a13-port already carries the SUSFS v2.3.0 kernel patches
       - uses: actions/checkout@v6
         with:
-          ref: no-oc-root
+          ref: a13-port
           fetch-depth: 0
 
       - name: Install tools
@@ -21,12 +21,13 @@ jobs:
 
       - uses: rui314/setup-mold@v1
 
-      - name: Add KernelSU-Next and NoMount
+      - name: Swap KernelSU for KernelSU-Next (SUSFS) and add NoMount
         shell: bash
         run: |
-          curl -LSsf https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh | bash -
+          rm -rf KernelSU drivers/kernelsu
+          curl -LSsf https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh | bash -s dev-susfs
           curl -LSsf https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
-          printf '\nCONFIG_KSU=y\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
+          printf '\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
 
       - name: Build
         shell: bash
@@ -34,12 +35,13 @@ jobs:
           XY_TAG=$(git describe --tags --abbrev=0 origin/a13-port) VARIANT=e \
             bash kernel_build/builda13.sh "$(pwd)" 2>&1 | tee build.log
           grep -q '^CONFIG_KSU=y' out/.config
+          grep -q '^CONFIG_KSU_SUSFS=y' out/.config
           grep -q '^CONFIG_NOMOUNT=y' out/.config
 
       - name: Upload kernel
         uses: actions/upload-artifact@v7
         with:
-          name: A13-KSUN-NoMount
+          name: A13-KSUN-SUSFS-NoMount
           path: kernel_build/langsdorff@a13*
           if-no-files-found: error
 
