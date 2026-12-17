@@ -21,12 +21,11 @@ jobs:
 
       - uses: rui314/setup-mold@v1
 
-      - name: Swap KernelSU for KernelSU-Next (SUSFS) and add NoMount
+      - name: Swap KernelSU for KernelSU-Next (SUSFS + NoMount)
         shell: bash
         run: |
           rm -rf KernelSU drivers/kernelsu
           curl -LSsf https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh | bash -s dev-susfs
-          curl -LSsf https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
           printf '\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
 
       - name: Build
