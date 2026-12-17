@@ -1,4 +1,4 @@
-name: A13 KSUN-Next + SUSFS + NoMount
+name: A13 KSUN + SUSFS + NoMount
 
 on:
   workflow_dispatch:
@@ -21,11 +21,15 @@ jobs:
 
       - uses: rui314/setup-mold@v1
 
-      - name: Swap KernelSU for KernelSU-Next (main)
+      - name: Swap KernelSU for KernelSU-Next (SUSFS) and add NoMount
         shell: bash
         run: |
           rm -rf KernelSU drivers/kernelsu
-          curl -LSsf https://raw.githubusercontent.com/pershoot/KernelSU-Next/main/kernel/setup.sh | bash -s main
+          # pinned: last SUSFS v2.3.0 commit (branch dev-susfs moved to v2.4.0)
+          KSUN=321916d549503853dfc6099e32021f94a18cef8d
+          curl -LSsf https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh | bash -s $KSUN
+          test "$(git -C KernelSU-Next rev-parse HEAD)" = "$KSUN"
+          curl -LSsf https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
           printf '\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
 
       - name: Build
