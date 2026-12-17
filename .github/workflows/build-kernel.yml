@@ -30,6 +30,67 @@ jobs:
           curl -LSsf https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh | bash -s $KSUN
           test "$(git -C KernelSU-Next rev-parse HEAD)" = "$KSUN"
           curl -LSsf https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
+
+          # Compat: KSU-Next dev-susfs calls SUSFS hooks not present in a13-port's SUSFS v2.3.0 tree patches.
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('drivers/kernelsu/selinux/sepolicy.c')
+          s = p.read_text()
+          s = s.replace(
+          """#ifdef CONFIG_KSU_SUSFS
+                  susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
+          #endif // #ifdef CONFIG_KSU_SUSFS""",
+          """#if defined(CONFIG_KSU_SUSFS) && defined(SUSFS_AVD_HOOKS)
+                  susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
+          #endif""")
+          s = s.replace(
+          """#ifdef CONFIG_KSU_SUSFS
+              susfs_add_sus_type(type_name, type->value);
+          #endif // #ifdef CONFIG_KSU_SUSFS""",
+          """#if defined(CONFIG_KSU_SUSFS) && defined(SUSFS_AVD_HOOKS)
+              susfs_add_sus_type(type_name, type->value);
+          #endif""")
+          assert s != p.read_text() or 'susfs_add_sus_type' not in s
+          p.write_text(s)
+
+          # Compat: a13-port selinux SUSFS patches reference fake_state/fake_status symbols with no definition.
+          hooks = pathlib.Path('security/selinux/hooks.c')
+          hs = hooks.read_text()
+          hs = hs.replace(
+          """struct selinux_state selinux_state;
+          #ifdef CONFIG_KSU_SUSFS
+          extern struct selinux_state fake_state;
+          extern bool ksu_selinux_hide_running __read_mostly;
+          #endif // #ifdef CONFIG_KSU_SUSFS""",
+          """struct selinux_state selinux_state;
+          #ifdef CONFIG_KSU_SUSFS
+          struct selinux_state fake_state;
+          extern bool ksu_selinux_hide_running __read_mostly;
+          #endif // #ifdef CONFIG_KSU_SUSFS""")
+          hooks.write_text(hs)
+
+          sel = pathlib.Path('security/selinux/selinuxfs.c')
+          ss = sel.read_text()
+          ss = ss.replace(
+          """#ifdef CONFIG_KSU_SUSFS
+          extern struct selinux_state fake_state;
+          extern struct page *fake_status;
+          extern struct static_key_false fake_status_initialize_key;
+          extern bool ksu_selinux_hide_running __read_mostly;
+          extern bool ksu_selinux_hide_enabled __read_mostly;
+          extern void initialize_fake_status(void);
+          #endif // #ifdef CONFIG_KSU_SUSFS""",
+          """#ifdef CONFIG_KSU_SUSFS
+          extern struct selinux_state fake_state;
+          struct page *fake_status;
+          DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
+          extern bool ksu_selinux_hide_running __read_mostly;
+          extern bool ksu_selinux_hide_enabled __read_mostly;
+          static void initialize_fake_status(void) { static_branch_disable(&fake_status_initialize_key); }
+          #endif // #ifdef CONFIG_KSU_SUSFS""")
+          sel.write_text(ss)
+          PY
+
           printf '\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=n\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
 
       - name: Build
