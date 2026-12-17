@@ -1,0 +1,51 @@
+name: A13 KSUN + NoMount
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      # no-oc-root: no overclock, no official KernelSU, no SUSFS
+      - uses: actions/checkout@v6
+        with:
+          ref: no-oc-root
+          fetch-depth: 0
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python2 pahole libelf-dev zstd brotli
+          git clone --depth=1 https://gitlab.com/tejas101k/clang-r450784d.git/ ../clang-r450784d
+
+      - uses: rui314/setup-mold@v1
+
+      - name: Add KernelSU-Next and NoMount
+        shell: bash
+        run: |
+          curl -LSsf https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh | bash -
+          curl -LSsf https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh | bash -
+          printf '\nCONFIG_KSU=y\nCONFIG_NOMOUNT=y\n' >> arch/arm64/configs/a13noavb_defconfig
+
+      - name: Build
+        shell: bash
+        run: |
+          XY_TAG=$(git describe --tags --abbrev=0 origin/a13-port) VARIANT=e \
+            bash kernel_build/builda13.sh "$(pwd)" 2>&1 | tee build.log
+          grep -q '^CONFIG_KSU=y' out/.config
+          grep -q '^CONFIG_NOMOUNT=y' out/.config
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v7
+        with:
+          name: A13-KSUN-NoMount
+          path: kernel_build/langsdorff@a13*
+          if-no-files-found: error
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log
+          path: build.log
